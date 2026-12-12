@@ -1,0 +1,73 @@
+package com.streakstory;
+
+import java.util.Locale;
+
+/** Interface and card text, Russian when the phone is in Russian, English otherwise. */
+final class T {
+    static final boolean RU = "ru".equals(Locale.getDefault().getLanguage());
+
+    static final String ROW_TITLE = RU ? "История о серии" : "Streak story";
+    static final String ROW_DETAIL = RU
+            ? "Открыть редактор. В чате есть кнопка 🔥"
+            : "Open the editor. Chats have a 🔥 button";
+    static final String OFFER = RU ? "🔥 История о серии" : "🔥 Streak story";
+
+    static final String TITLE = RU ? "История о серии" : "Streak story";
+    static final String DAYS = RU ? "Дней" : "Days";
+    static final String ME = RU ? "Ты" : "You";
+    static final String FRIEND = RU ? "Друг" : "Friend";
+    static final String MY_NAME = RU ? "Твоё имя" : "Your name";
+    static final String FRIEND_NAME = RU ? "Имя друга" : "Friend's name";
+    static final String TAP_AVATAR = RU
+            ? "Нажми на аватарку, чтобы поменять фото."
+            : "Tap an avatar to change the photo.";
+    static final String POST = RU ? "Выложить" : "Post";
+    static final String SAVE = RU ? "В галерею" : "Save";
+    static final String CLOSE = RU ? "Закрыть" : "Close";
+
+    static final String FROM_GALLERY = RU ? "Выбрать из галереи" : "Choose from gallery";
+    static final String FROM_CHAT = RU ? "Взять из чата" : "Take from the chat";
+    static final String REMOVE = RU ? "Убрать фото" : "Remove photo";
+    static final String NO_PHOTOS = RU ? "В галерее нет фото." : "No photos in the gallery.";
+    static final String ALLOW_PHOTOS = RU
+            ? "Разреши TikTok доступ к фото и нажми ещё раз."
+            : "Allow TikTok to access photos, then tap again.";
+
+    static final String SAVED = RU
+            ? "Сохранено в галерею: Pictures/Streaks"
+            : "Saved to the gallery: Pictures/Streaks";
+    static final String SAVE_FAILED = RU ? "Не удалось сохранить картинку" : "Could not save the picture";
+    static final String POST_BY_HAND_TITLE = RU ? "Картинка в галерее" : "The picture is in your gallery";
+    static final String POST_BY_HAND = RU
+            ? "TikTok не открыл её сам. Нажми «+» → «История» → «Загрузить» и выбери её в папке Streaks."
+            : "TikTok did not open it by itself. Tap + → Story → Upload and pick it from the Streaks folder.";
+
+    static final String SCREENS = RU ? "Кнопки 🔥 в чате нет?" : "No 🔥 button in chats?";
+    static final String SCREENS_TITLE = RU ? "Какой из экранов — чат?" : "Which screen is the chat?";
+    static final String SCREENS_EMPTY = RU
+            ? "Плагин ещё не видел экранов. Открой переписку и вернись сюда."
+            : "The plugin has not seen any screens yet. Open a chat and come back.";
+    static final String SCREEN_MARKED = RU
+            ? "Готово: кнопка 🔥 будет на этом экране."
+            : "Done: the 🔥 button will show on this screen.";
+    static final String SCREEN_UNMARKED = RU ? "Экран больше не считается чатом." : "That screen is no longer treated as a chat.";
+    static final String CHAT_MARK = RU ? " ← чат" : " ← chat";
+
+    static final String DISABLED = RU ? "Плагин выключен" : "The plugin is off";
+    static final String FAILED = RU ? "История о серии: ошибка, подробности в журнале мода" : "Streak story failed, see the mod's log";
+
+    /** "день", "дня" or "дней" for n, as in "21 день", "22 дня", "25 дней". */
+    static String daysWord(long n) {
+        long m10 = n % 10, m100 = n % 100;
+        if (m10 == 1 && m100 != 11) return "день";
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дня";
+        return "дней";
+    }
+
+    /** The line under the big number on the card. */
+    static String caption(long days) {
+        return RU ? daysWord(days) + " подряд" : "day streak";
+    }
+
+    private T() {}
+}
