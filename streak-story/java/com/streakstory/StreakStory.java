@@ -66,13 +66,8 @@ public final class StreakStory extends Plugin {
             String name = activity.getClass().getName();
             remember(name);
             if (!isChat(name)) return;
-            final WeakReference<Activity> chat = new WeakReference<Activity>(activity);
-            host.offer(T.OFFER, new Runnable() {
-                @Override public void run() {
-                    Activity a = chat.get();
-                    if (a != null && !a.isFinishing()) openFromChat(a);
-                }
-            });
+            // The button in the chat's header; the mod's floating button if there is no header.
+            if (!ChatButton.attach(activity, this)) fallbackOffer(activity);
         } catch (Throwable t) {
             // stay quiet on every following screen rather than throw on each
             hookFailed = true;
@@ -103,7 +98,18 @@ public final class StreakStory extends Plugin {
         }
     }
 
-    private void openFromChat(final Activity a) {
+    /** The mod's floating button over the chat, for screens where the header button cannot go. */
+    void fallbackOffer(Activity activity) {
+        final WeakReference<Activity> chat = new WeakReference<Activity>(activity);
+        host.offer(T.OFFER, new Runnable() {
+            @Override public void run() {
+                Activity a = chat.get();
+                if (a != null && !a.isFinishing()) openFromChat(a);
+            }
+        });
+    }
+
+    void openFromChat(final Activity a) {
         try {
             ChatScraper.scan(a, new ChatScraper.Done() {
                 @Override public void found(ChatScraper.Found f) {

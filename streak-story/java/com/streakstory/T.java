@@ -11,6 +11,8 @@ final class T {
             ? "Открыть редактор. В чате есть кнопка 🔥"
             : "Open the editor. Chats have a 🔥 button";
     static final String OFFER = RU ? "🔥 История о серии" : "🔥 Streak story";
+    static final String CHAT_BUTTON = RU ? "История" : "Story";
+    static final String CHAT_BUTTON_HINT = RU ? "Выложить историю с серией" : "Post a streak story";
 
     static final String TITLE = RU ? "История о серии" : "Streak story";
     static final String DAYS = RU ? "Дней" : "Days";

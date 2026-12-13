@@ -97,7 +97,7 @@ final class ChatScraper {
         done.found(f);
     }
 
-    private static void collect(View v, int limit, float dp, List<TextView> texts, List<View> squares) {
+    static void collect(View v, int limit, float dp, List<TextView> texts, List<View> squares) {
         if (v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.1f) return;
         int[] at = new int[2];
         v.getLocationInWindow(at);
@@ -116,6 +116,19 @@ final class ChatScraper {
         if (ratio > 0.8f && ratio < 1.25f && w >= 26 * dp && w <= 96 * dp && at[1] + h <= limit + 8 * dp) {
             squares.add(v);
         }
+    }
+
+    /** The friend's name in a chat header: the biggest text with letters in it. */
+    static TextView nameView(List<TextView> texts) {
+        TextView best = null;
+        for (TextView t : texts) {
+            CharSequence cs = t.getText();
+            if (cs == null) continue;
+            String s = cs.toString().trim();
+            if (s.isEmpty() || s.length() > 60 || DIGITS.matcher(s).matches() || !hasLetter(s)) continue;
+            if (best == null || t.getTextSize() > best.getTextSize()) best = t;
+        }
+        return best;
     }
 
     private static void readTexts(List<TextView> texts, Found f) {
