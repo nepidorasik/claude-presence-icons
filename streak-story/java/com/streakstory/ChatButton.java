@@ -28,8 +28,13 @@ import java.util.List;
  * It is the plugin's own view, laid over the chat screen (the mod's documentation allows a
  * plugin its own views on an existing screen); TikTok's layout is not touched. Where it goes is
  * read off the screen each time the screen changes: the friend's name is the biggest text at the
- * top, TikTok's icons are the small squares on the right of the same row. It shows only on the
- * chat itself, which has a message box at the bottom, not on the chat's other pages.
+ * top, TikTok's icons are the small squares on the right of the same row.
+ *
+ * TikTok may open a chat inside its main screen rather than as a screen of its own, so every
+ * screen is watched and a chat is told by what is on it: a wide message box in the lower part,
+ * a name at the top, and one of: a view of TikTok's messaging code (".im."), a box whose hint
+ * speaks of a message, or a screen known to be the chat. What it decides is written to the mod's
+ * log each time it changes, so a missing button can be explained.
  */
 final class ChatButton {
     private static final String TAG = "streak.story.chat-button";
@@ -41,6 +46,8 @@ final class ChatButton {
     private LinearLayout chip;
     private int misses;
     private boolean offered, shown;
+    private String lastReport;
+    private final boolean chatScreen;
 
     private final Runnable place = new Runnable() {
         @Override public void run() {
@@ -52,18 +59,22 @@ final class ChatButton {
         }
     };
 
-    private ChatButton(Activity a, StreakStory plugin, ViewGroup content) {
+    private ChatButton(Activity a, StreakStory plugin, ViewGroup content, boolean chatScreen) {
         this.a = a;
         this.plugin = plugin;
         this.content = content;
+        this.chatScreen = chatScreen;
         this.dp = a.getResources().getDisplayMetrics().density;
     }
 
     /** One button per chat screen; the screens are TikTok's, so they are only weakly held. */
     private static final java.util.Map<Activity, ChatButton> SCREENS = new java.util.WeakHashMap<Activity, ChatButton>();
 
-    /** Puts the button on this chat screen, or returns false if the screen has no content view. */
-    static boolean attach(Activity a, StreakStory plugin) {
+    /**
+     * Watches a screen for a chat and puts the button on it. chatScreen: the screen itself is
+     * known to be a chat. Returns false if the screen has no content view to put it on.
+     */
+    static boolean attach(Activity a, StreakStory plugin, boolean chatScreen) {
         ChatButton existing = SCREENS.get(a);
         if (existing != null) {
             existing.later(150);
@@ -72,11 +83,11 @@ final class ChatButton {
         View v = a.findViewById(android.R.id.content);
         if (!(v instanceof FrameLayout)) return false;
         ViewGroup content = (ViewGroup) v;
-        final ChatButton b = new ChatButton(a, plugin, content);
+        final ChatButton b = new ChatButton(a, plugin, content, chatScreen);
         SCREENS.put(a, b);
         content.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
             @Override public void onGlobalLayout() {
-                b.later(250);
+                b.later(400);
             }
         });
         b.later(300);
@@ -94,18 +105,30 @@ final class ChatButton {
         int w = root.getWidth(), h = root.getHeight();
         if (w == 0 || h == 0) return;
         int limit = (int) Math.min(h * 0.22f, 190 * dp);
+        EditText box = messageBox(root, w, h);
         List<TextView> texts = new ArrayList<TextView>();
         List<View> squares = new ArrayList<View>();
-        ChatScraper.collect(root, limit, dp, texts, squares);
-        TextView name = ChatScraper.nameView(texts);
-        if (name == null || !hasMessageBox(root, h)) {
+        TextView name = null;
+        boolean im = false, hint = false;
+        if (box != null) {
+            ChatScraper.collect(root, limit, dp, texts, squares);
+            name = ChatScraper.nameView(texts);
+            im = messagingView(root, 0);
+            CharSequence h1 = box.getHint();
+            hint = h1 != null && saysMessage(h1.toString());
+        }
+        boolean chat = box != null && name != null && (im || hint || chatScreen);
+        report(box, name, im, hint, chat);
+        if (!chat) {
             hide();
-            // Still loading, or a page of the chat without a header: look again a few times,
-            // then fall back to the mod's floating button.
-            if (++misses < 4) later(400);
-            else if (!offered && !shown && misses == 4) {
-                offered = true;
-                plugin.fallbackOffer(a);
+            // A chat screen still loading, or a page of it without a header: look again a few
+            // times, then fall back to the mod's floating button.
+            if (chatScreen && !shown) {
+                if (++misses < 4) later(400);
+                else if (!offered && misses == 4) {
+                    offered = true;
+                    plugin.fallbackOffer(a);
+                }
             }
             return;
         }
@@ -166,19 +189,57 @@ final class ChatButton {
         if (chip != null && chip.getVisibility() != View.GONE) chip.setVisibility(View.GONE);
     }
 
-    /** The chat itself has a message box in the lower part of the screen; its other pages do not. */
-    private static boolean hasMessageBox(View v, int screenHeight) {
-        if (v.getVisibility() != View.VISIBLE) return false;
+    /** A wide, visible text box in the lower part of the screen, or null. */
+    private static EditText messageBox(View v, int w, int h) {
+        if (v.getVisibility() != View.VISIBLE) return null;
         if (v instanceof EditText) {
             int[] at = new int[2];
             v.getLocationInWindow(at);
-            return at[1] > screenHeight * 0.4f && v.getWidth() > 0;
+            return at[1] > h * 0.4f && v.getWidth() > w * 0.4f ? (EditText) v : null;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) if (hasMessageBox(g.getChildAt(i), screenHeight)) return true;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                EditText e = messageBox(g.getChildAt(i), w, h);
+                if (e != null) return e;
+            }
+        }
+        return null;
+    }
+
+    /** A view of TikTok's messaging code on screen (its classes live under ...aweme.im...). */
+    private static boolean messagingView(View v, int depth) {
+        if (depth > 40 || v.getVisibility() != View.VISIBLE) return false;
+        if (v.getClass().getName().contains(".im.")) return true;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (messagingView(g.getChildAt(i), depth + 1)) return true;
         }
         return false;
+    }
+
+    /** The box's hint is about writing a message, in the languages TikTok users are likely to use. */
+    static boolean saysMessage(String hint) {
+        String s = hint.toLowerCase(java.util.Locale.ROOT);
+        for (String k : new String[]{"messag", "сообщ", "повідом", "mensaj", "mensag", "nachricht", "mesaj", "messaggio", "wiadomo", "pesan", "tin nhắn", "رسالة"}) {
+            if (s.contains(k)) return true;
+        }
+        return false;
+    }
+
+    /** Writes what the screen looks like to the mod's log, once per change. */
+    private void report(EditText box, TextView name, boolean im, boolean hint, boolean chat) {
+        String screen = a.getClass().getName();
+        screen = screen.substring(screen.lastIndexOf('.') + 1);
+        String r = (T.RU ? "чат? " : "chat? ") + screen
+                + ": box=" + (box == null ? "-" : "\"" + (box.getHint() == null ? "" : box.getHint()) + "\"")
+                + " name=" + (name == null ? "-" : "\"" + name.getText() + "\"")
+                + " im=" + (im ? "yes" : "no") + " hint=" + (hint ? "yes" : "no")
+                + " screen=" + (chatScreen ? "yes" : "no") + " -> " + (chat ? "BUTTON" : "no button");
+        if (!r.equals(lastReport)) {
+            lastReport = r;
+            plugin.host.log(r);
+        }
     }
 
     private static float limitBottom(List<View> squares, List<TextView> texts, float fallback) {

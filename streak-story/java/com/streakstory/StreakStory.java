@@ -42,6 +42,7 @@ public final class StreakStory extends Plugin {
         app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         host = Host.attach(this, app);
         current = this;
+        host.log("streak.story started");
         synchronized (StreakStory.class) {
             if (rowAdded) return; // the row outlives a switch off and on, until TikTok restarts
             rowAdded = true;
@@ -65,9 +66,10 @@ public final class StreakStory extends Plugin {
         try {
             String name = activity.getClass().getName();
             remember(name);
-            if (!isChat(name)) return;
-            // The button in the chat's header; the mod's floating button if there is no header.
-            if (!ChatButton.attach(activity, this)) fallbackOffer(activity);
+            boolean chatScreen = isChat(name);
+            // Every screen is watched: TikTok may open a chat inside its main screen. The button
+            // goes in the chat's header; the mod's floating button is the fallback.
+            if (!ChatButton.attach(activity, this, chatScreen) && chatScreen) fallbackOffer(activity);
         } catch (Throwable t) {
             // stay quiet on every following screen rather than throw on each
             hookFailed = true;
