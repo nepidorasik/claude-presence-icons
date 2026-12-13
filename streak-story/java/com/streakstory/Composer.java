@@ -46,7 +46,7 @@ final class Composer {
     private Context themed;
     private AlertDialog dialog;
     private ImageView preview, meView, friendView;
-    private EditText daysEdit, meEdit, friendEdit;
+    private EditText daysEdit, meEdit, friendEdit, messagesEdit, friendDaysEdit;
 
     private final Runnable redraw = new Runnable() {
         @Override public void run() {
@@ -88,6 +88,8 @@ final class Composer {
         card.me = prefs.getString("me", "");
         card.friend = prefs.getString("friend", "");
         card.days = prefs.getLong("days", 100);
+        card.messages = prefs.getLong("messages", -1);
+        card.friendDays = prefs.getLong("friend_days", -1);
         card.meAvatar = Media.read(new File(dir, "me.png"));
         card.friendAvatar = Media.read(new File(dir, "friend.png"));
         if (chat == null) return;
@@ -212,6 +214,23 @@ final class Composer {
             }
         });
 
+        messagesEdit = count(T.MESSAGES, card.messages);
+        friendDaysEdit = count(T.FRIEND_DAYS, card.friendDays);
+        col.addView(messagesEdit);
+        col.addView(friendDaysEdit);
+        messagesEdit.addTextChangedListener(new Changed() {
+            @Override public void afterTextChanged(Editable s) {
+                card.messages = optional(s);
+                later();
+            }
+        });
+        friendDaysEdit.addTextChangedListener(new Changed() {
+            @Override public void afterTextChanged(Editable s) {
+                card.friendDays = optional(s);
+                later();
+            }
+        });
+
         TextView hint = label(T.TAP_AVATAR);
         hint.setAlpha(0.7f);
         col.addView(hint);
@@ -301,6 +320,8 @@ final class Composer {
                 .putString("me", card.me)
                 .putString("friend", card.friend)
                 .putLong("days", card.days)
+                .putLong("messages", card.messages)
+                .putLong("friend_days", card.friendDays)
                 .apply();
         final Bitmap me = card.meAvatar, friend = card.friendAvatar;
         host.away("remember", new Runnable() {
@@ -362,6 +383,26 @@ final class Composer {
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
         e.setText(value);
         return e;
+    }
+
+    /** A number field that may stay empty; empty is -1, "not on the card". */
+    private EditText count(String hint, long value) {
+        EditText e = new EditText(themed);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+        if (value >= 0) e.setText(String.valueOf(value));
+        return e;
+    }
+
+    private static long optional(Editable s) {
+        if (s.length() == 0) return -1;
+        try {
+            return Math.min(9_999_999_999L, Long.parseLong(s.toString()));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private Button button(String text) {

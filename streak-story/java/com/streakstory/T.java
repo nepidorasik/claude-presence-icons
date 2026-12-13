@@ -18,6 +18,8 @@ final class T {
     static final String FRIEND = RU ? "Друг" : "Friend";
     static final String MY_NAME = RU ? "Твоё имя" : "Your name";
     static final String FRIEND_NAME = RU ? "Имя друга" : "Friend's name";
+    static final String MESSAGES = RU ? "Сообщений — можно не заполнять" : "Messages (optional)";
+    static final String FRIEND_DAYS = RU ? "Дней дружбы — можно не заполнять" : "Days as friends (optional)";
     static final String TAP_AVATAR = RU
             ? "Нажми на аватарку, чтобы поменять фото."
             : "Tap an avatar to change the photo.";
@@ -56,12 +58,29 @@ final class T {
     static final String DISABLED = RU ? "Плагин выключен" : "The plugin is off";
     static final String FAILED = RU ? "История о серии: ошибка, подробности в журнале мода" : "Streak story failed, see the mod's log";
 
-    /** "день", "дня" or "дней" for n, as in "21 день", "22 дня", "25 дней". */
-    static String daysWord(long n) {
+    /** The Russian word form for n: one ("21 день"), few ("22 дня") or many ("25 дней"). */
+    static String plural(long n, String one, String few, String many) {
         long m10 = n % 10, m100 = n % 100;
-        if (m10 == 1 && m100 != 11) return "день";
-        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дня";
-        return "дней";
+        if (m10 == 1 && m100 != 11) return one;
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+        return many;
+    }
+
+    static String daysWord(long n) {
+        return plural(n, "день", "дня", "дней");
+    }
+
+    static String messagesLabel(long n) {
+        return RU ? plural(n, "сообщение", "сообщения", "сообщений") : (n == 1 ? "message" : "messages");
+    }
+
+    static String friendDaysLabel(long n) {
+        return RU ? daysWord(n) + " дружбы" : (n == 1 ? "day as friends" : "days as friends");
+    }
+
+    /** 108500 as "108 500" in Russian, "108,500" in English. */
+    static String number(long n) {
+        return java.text.NumberFormat.getIntegerInstance(RU ? Locale.forLanguageTag("ru") : Locale.US).format(n);
     }
 
     /** The line under the big number on the card. */
