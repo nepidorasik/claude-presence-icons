@@ -16,6 +16,8 @@ import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.text.TextUtils;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 
 /**
@@ -33,6 +35,8 @@ final class StreakCard {
     long messages = -1, friendDays = -1; // -1: not shown
     String me = "", friend = "";
     Bitmap meAvatar, friendAvatar;
+    /** TikTok's own streak story artwork on this phone; without it the card is drawn by hand. */
+    TikTokArt art;
 
     /** The colours of one streak level: flame from light to deep, the glow and the sky. */
     static final class Tier {
@@ -74,6 +78,10 @@ final class StreakCard {
     }
 
     void draw(Canvas c) {
+        if (art != null && art.complete(TikTokArt.level(days))) {
+            tikTok(c, art);
+            return;
+        }
         Tier tier = Tier.of(days);
         boolean stats = messages >= 0 || friendDays >= 0;
         float shift = stats ? -60 : 0;
@@ -147,6 +155,7 @@ final class StreakCard {
         c.friend = friend;
         c.meAvatar = meAvatar;
         c.friendAvatar = friendAvatar;
+        c.art = art;
         return c;
     }
 
@@ -238,8 +247,120 @@ final class StreakCard {
         c.drawText(T.caption(days), W / 2f, baseline, t);
     }
 
+    // ---------------------------------------------------------------------------------------
+    // TikTok's own template: its comic bubble for the level, and inside it TikTok's flame
+    // walking with both avatars, frozen at one frame, then the number and "Streak days".
+
+    /** The frame of TikTok's animation used: both avatars up, ribbons flying. */
+    static final float FRAME = 40;
+    private static final int INK = 0xFF161823; // TikTok's black
+    /** The story's background per level, from the flame's own colours. */
+    private static final int[][] SKY = {
+            {0xFFFFC94D, 0xFFFF8A1F}, {0xFFFFA24A, 0xFFFF4B1F}, {0xFFFF8597, 0xFFFF3D6E},
+            {0xFFF57FE7, 0xFFC93DF0}, {0xFFBE93FF, 0xFF7E4BFF}};
+
+    private void tikTok(Canvas c, TikTokArt art) {
+        int level = TikTokArt.level(days);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, 0, H, SKY[level - 1][0], SKY[level - 1][1], Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p);
+        Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+
+        Bitmap bubble = art.bubble(level);
+        float bw = 1010, k = bw / bubble.getWidth(), bh = bubble.getHeight() * k;
+        float bx = (W - bw) / 2f + 18, by = 540;
+        c.drawBitmap(bubble, null, new RectF(bx, by, bx + bw, by + bh), filter);
+        // The cloud's body sits left of the picture's centre; the tail is at the top right.
+        float cx = bx + bw * 0.465f, bottom = by + bh * 0.96f;
+
+        float figureBottom = character(c, art, level, cx, by + bh * 0.06f, 2.25f);
+        Typeface display = art.display(), text = art.text();
+        String number = Long.toString(Math.max(0, days));
+        TextPaint big = text(display, 175, INK);
+        float maxW = bw * 0.62f;
+        if (big.measureText(number) > maxW) big.setTextSize(175 * maxW / big.measureText(number));
+        Rect bounds = new Rect();
+        big.getTextBounds(number, 0, number.length(), bounds);
+        float numberBase = Math.min(figureBottom + 24 + bounds.height(), bottom - 100);
+        c.drawText(number, cx, numberBase, big);
+        TextPaint label = text(text, 54, (INK & 0xFFFFFF) | 0xC0000000);
+        c.drawText(T.streakDays(days), cx, numberBase + 72, label);
+
+        String a = me == null ? "" : me.trim(), b = friend == null ? "" : friend.trim();
+        if (!a.isEmpty() || !b.isEmpty()) {
+            TextPaint names = text(text, 54, Color.WHITE);
+            String line = a.isEmpty() || b.isEmpty()
+                    ? TextUtils.ellipsize(a.isEmpty() ? b : a, names, 900, TextUtils.TruncateAt.END).toString()
+                    : TextUtils.ellipsize(a, names, 420, TextUtils.TruncateAt.END) + " & "
+                    + TextUtils.ellipsize(b, names, 420, TextUtils.TruncateAt.END);
+            c.drawText(line, W / 2f, by + bh + 120, names);
+        }
+        if (messages >= 0 || friendDays >= 0) stats(c, by + bh + 190, display, text);
+    }
+
+    /** TikTok's flame holding both avatars; returns where its shadow ends, in card pixels. */
+    private float character(Canvas c, TikTokArt art, int level, float cx, float top, float scale) {
+        Map<String, Bitmap> images = new HashMap<String, Bitmap>();
+        images.put("storystreak_fire.png", art.flame(level));
+        images.put("storystreak_shadow.png", art.shadow(level));
+        images.put("storystreak_avatar01.png", round(meAvatar, me, ME_TINT, art.display()));
+        images.put("storystreak_avatar02.png", round(friendAvatar, friend, FRIEND_TINT, art.display()));
+        try {
+            Lottie l = art.animation();
+            c.save();
+            c.translate(cx - l.width * scale / 2f, top);
+            c.scale(scale, scale);
+            l.draw(c, FRAME, images);
+            c.restore();
+            return top + l.height * scale;
+        } catch (Exception e) {
+            // An animation this code cannot read: TikTok's flame alone, on its shadow.
+            Bitmap flame = art.flame(level), shadow = art.shadow(level);
+            float fh = 300, fw = fh * flame.getWidth() / flame.getHeight();
+            Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+            c.drawBitmap(shadow, null, new RectF(cx - 150, top + fh + 10, cx + 150, top + fh + 58), filter);
+            c.drawBitmap(flame, null, new RectF(cx - fw / 2, top + 40, cx + fw / 2, top + 40 + fh), filter);
+            return top + fh + 60;
+        }
+    }
+
+    /** An avatar as TikTok's animation expects it: 216 px, round, transparent around. */
+    private static Bitmap round(Bitmap photo, String name, int tint, Typeface face) {
+        int size = 216;
+        float r = 106;
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (photo != null && !photo.isRecycled()) {
+            BitmapShader shader = new BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float side = Math.min(photo.getWidth(), photo.getHeight());
+            Matrix m = new Matrix();
+            float k = 2 * r / side;
+            m.setScale(k, k);
+            m.postTranslate(size / 2f - r - (photo.getWidth() - side) / 2f * k, size / 2f - r - (photo.getHeight() - side) / 2f * k);
+            shader.setLocalMatrix(m);
+            p.setShader(shader);
+            c.drawCircle(size / 2f, size / 2f, r, p);
+            return b;
+        }
+        p.setShader(new LinearGradient(0, size / 2f - r, 0, size / 2f + r, lighten(tint), tint, Shader.TileMode.CLAMP));
+        c.drawCircle(size / 2f, size / 2f, r, p);
+        String initial = initial(name);
+        if (initial != null) {
+            TextPaint t = text(face, 110, Color.WHITE);
+            Rect bounds = new Rect();
+            t.getTextBounds(initial, 0, initial.length(), bounds);
+            c.drawText(initial, size / 2f, size / 2f - bounds.exactCenterY(), t);
+        }
+        return b;
+    }
+
     /** Messages and days as friends, side by side on a soft plate, whichever are given. */
     private void stats(Canvas c, float top) {
+        stats(c, top, Typeface.create("sans-serif-black", Typeface.BOLD), Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    }
+
+    private void stats(Canvas c, float top, Typeface valueFace, Typeface labelFace) {
         String[][] items = new String[2][];
         int n = 0;
         if (messages >= 0) items[n++] = new String[]{T.number(messages), T.messagesLabel(messages)};
@@ -247,8 +368,8 @@ final class StreakCard {
         Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG);
         plate.setColor(0x1AFFFFFF);
         c.drawRoundRect(new RectF(110, top, W - 110, top + 210), 52, 52, plate);
-        TextPaint value = text(Typeface.create("sans-serif-black", Typeface.BOLD), 78, Color.WHITE);
-        TextPaint label = text(Typeface.create("sans-serif-medium", Typeface.NORMAL), 38, 0xB3FFFFFF);
+        TextPaint value = text(valueFace, 78, Color.WHITE);
+        TextPaint label = text(labelFace, 38, 0xCCFFFFFF);
         float column = (W - 220) / (float) n;
         for (int i = 0; i < n; i++) {
             float cx = 110 + column * (i + 0.5f);

@@ -103,6 +103,11 @@ final class T {
         return java.text.NumberFormat.getIntegerInstance(RU ? Locale.forLanguageTag("ru") : Locale.US).format(n);
     }
 
+    /** The words under the number in TikTok's template ("Streak days" in TikTok itself). */
+    static String streakDays(long days) {
+        return RU ? plural(days, "день серии", "дня серии", "дней серии") : (days == 1 ? "Streak day" : "Streak days");
+    }
+
     /** The line under the big number on the card. */
     static String caption(long days) {
         return RU ? daysWord(days) + " подряд" : "day streak";

@@ -90,6 +90,8 @@ final class Composer {
         card.days = prefs.getLong("days", 100);
         card.messages = prefs.getLong("messages", -1);
         card.friendDays = prefs.getLong("friend_days", -1);
+        card.art = TikTokArt.find(a);
+        if (card.art == null) host.log("TikTok's streak story artwork is not on this phone yet; drawing the card by hand");
         card.meAvatar = Media.read(new File(dir, "me.png"));
         card.friendAvatar = Media.read(new File(dir, "friend.png"));
         if (chat == null) return;
