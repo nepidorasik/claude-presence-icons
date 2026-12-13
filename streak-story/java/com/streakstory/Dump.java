@@ -51,7 +51,12 @@ final class Dump {
     /** Words in texts, in the languages the user is likely to see. */
     private static final String[] TEXT_KEYS = {"streak", "серия", "серии", "серию", "серией", "огон", "racha"};
 
-    private static final long MAX_FILE = 8L << 20, MAX_TOTAL = 150L << 20;
+    private static final long MAX_FILE = 8L << 20, MAX_DEX = 64L << 20, MAX_TOTAL = 220L << 20;
+    /**
+     * Names the code that lays out the streak story must mention: TikTok's code is in its dex
+     * files, and only the ones that contain these are taken, to be decompiled off the phone.
+     */
+    private static final String[] CODE_MARKS = {"story_streaks_post", "post_pattern_level", "storystreak_", "social_storystreak", "streak_milestone_story"};
     private static final int MAX_THUMBS = 288, MAX_SCANNED = 400_000;
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
@@ -263,6 +268,10 @@ final class Dump {
                 Enumeration<? extends ZipEntry> all = apk.entries();
                 while (all.hasMoreElements()) {
                     ZipEntry e = all.nextElement();
+                    if (!e.isDirectory() && e.getName().endsWith(".dex")) {
+                        code(apk, e, base);
+                        continue;
+                    }
                     if (e.isDirectory() || !matches(e.getName(), NAME_KEYS)) continue;
                     index.append("apk ").append(base).append('/').append(e.getName()).append(" ").append(e.getSize()).append('\n');
                     if (e.getSize() > MAX_FILE) continue;
@@ -277,6 +286,31 @@ final class Dump {
                 if (apk != null) try { apk.close(); } catch (IOException ignored) { }
             }
         }
+    }
+
+    /** A dex file of TikTok's code, kept if it mentions the story's artwork. */
+    private void code(ZipFile apk, ZipEntry e, String base) throws IOException {
+        if (e.getSize() > MAX_DEX) return;
+        byte[] dex = read(apk.getInputStream(e), MAX_DEX);
+        if (dex == null) return;
+        StringBuilder found = new StringBuilder();
+        for (String mark : CODE_MARKS) {
+            if (contains(dex, mark.getBytes(UTF8))) found.append(found.length() == 0 ? "" : ", ").append(mark);
+        }
+        if (found.length() == 0) return;
+        index.append("code ").append(base).append('/').append(e.getName()).append(" ").append(dex.length)
+                .append(": ").append(found).append('\n');
+        put("code/" + base + "/" + e.getName(), dex);
+    }
+
+    private static boolean contains(byte[] hay, byte[] needle) {
+        outer:
+        for (int i = 0, last = hay.length - needle.length; i <= last; i++) {
+            if (hay[i] != needle[0]) continue;
+            for (int k = 1; k < needle.length; k++) if (hay[i + k] != needle[k]) continue outer;
+            return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------------------------------
