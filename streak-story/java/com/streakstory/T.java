@@ -18,6 +18,7 @@ final class T {
     static final String FRIEND = RU ? "Друг" : "Friend";
     static final String MY_NAME = RU ? "Твоё имя" : "Your name";
     static final String FRIEND_NAME = RU ? "Имя друга" : "Friend's name";
+    static final String FRIEND_NICK = RU ? "Ник друга (будет @ник)" : "Friend's nickname (shown as @nickname)";
     static final String MESSAGES = RU ? "Сообщений — можно не заполнять" : "Messages (optional)";
     static final String FRIEND_DAYS = RU ? "Дней дружбы — можно не заполнять" : "Days as friends (optional)";
     static final String TAP_AVATAR = RU
@@ -101,6 +102,17 @@ final class T {
     /** 108500 as "108 500" in Russian, "108,500" in English. */
     static String number(long n) {
         return java.text.NumberFormat.getIntegerInstance(RU ? Locale.forLanguageTag("ru") : Locale.US).format(n);
+    }
+
+    /** TikTok's story title: a new Streak at 3 days, an upgraded badge from 10 on. */
+    static String storyTitle(long days) {
+        if (RU) return days < 10 ? "Мы открыли серию" : "Мы улучшили значок серии";
+        return days < 10 ? "We've unlocked a Streak" : "We've upgraded our Streak badge";
+    }
+
+    /** TikTok's label over the number, one box per line. */
+    static String[] ongoingLines() {
+        return RU ? new String[]{"Дней общения", "подряд"} : new String[]{"Ongoing", "chat days"};
     }
 
     /** The words under the number in TikTok's template ("Streak days" in TikTok itself). */

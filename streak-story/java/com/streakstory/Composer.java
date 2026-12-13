@@ -197,9 +197,11 @@ final class Composer {
             }
         });
 
+        // TikTok's story names only the friend, by nickname, and has no counters.
+        boolean tikTok = card.art != null;
         meEdit = field(T.MY_NAME, card.me);
-        friendEdit = field(T.FRIEND_NAME, card.friend);
-        col.addView(meEdit);
+        friendEdit = field(tikTok ? T.FRIEND_NICK : T.FRIEND_NAME, card.friend);
+        if (!tikTok) col.addView(meEdit);
         col.addView(friendEdit);
         meEdit.addTextChangedListener(new Changed() {
             @Override public void afterTextChanged(Editable s) {
@@ -218,8 +220,10 @@ final class Composer {
 
         messagesEdit = count(T.MESSAGES, card.messages);
         friendDaysEdit = count(T.FRIEND_DAYS, card.friendDays);
-        col.addView(messagesEdit);
-        col.addView(friendDaysEdit);
+        if (!tikTok) {
+            col.addView(messagesEdit);
+            col.addView(friendDaysEdit);
+        }
         messagesEdit.addTextChangedListener(new Changed() {
             @Override public void afterTextChanged(Editable s) {
                 card.messages = optional(s);

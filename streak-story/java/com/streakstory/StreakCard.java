@@ -13,6 +13,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.text.TextPaint;
 import android.text.TextUtils;
 
@@ -248,91 +249,161 @@ final class StreakCard {
     }
 
     // ---------------------------------------------------------------------------------------
-    // TikTok's own template, laid out as TikTok's code lays out its poster (StoryStreaksService):
-    // a 9:16 picture filled with the level's colour, the level's comic bubble 28 dp from the
-    // left, 37 dp from the right and 7 % of the height from the bottom, and above it TikTok's
-    // flame walking with both avatars, which TikTok adds as an animated sticker. Here it is one
-    // frame of that animation; the number of days goes into the bubble the flame points at.
+    // TikTok's own streak story, rebuilt from TikTok 47.9.3: its code (the poster and the
+    // colours of each level, StoryStreaksService and the streak sticker's ColorMetaData) and a
+    // real 30-day story measured to the pixel. On a 1080×1920 picture: the level's background
+    // colour; the title and "@nickname" in the level's colours top left; TikTok's flame walking
+    // with both avatars below them; the level's comic bubble at the bottom, 28 dp from the left,
+    // 37 dp from the right and 7 % of the height from the bottom; in it "Ongoing chat days" on
+    // black and the number, outlined, in the level's colour.
 
     /** The frame of TikTok's animation used: both avatars up, ribbons flying. */
     static final float FRAME = 40;
-    private static final int INK = 0xFF161823; // TikTok's black
-    private static final float DP = W / 360f;  // the card is a 360 dp wide screen
+    private static final float DP = 2.75f; // a 1080 px wide phone
+
+    /** TikTok's colours per level (3, 10, 30, 100, 200, 300+ days): title, bubble, background, number. */
+    static final class Palette {
+        static final Palette[] LEVELS = {
+                new Palette(0xFFBA9407, 0xFFF1EDDE, 0xFFF7F0D4, 0xFFFFD338, 0),
+                new Palette(0xFFFF5E3B, 0xFFF6E4DD, 0xFFF7E2D4, 0xFFFF8C38, 0),
+                new Palette(0xFFD50F32, 0xFFF6E0DD, 0xFFFFD1D9, 0xFFFF6288, 0),
+                new Palette(0xFFD9218F, 0xFFF6DDF0, 0xFFFDCBEC, 0xFFF262C1, 0),
+                new Palette(0xFFAF10FA, 0xFFF6DDF1, 0xFFEACAF2, 0xFFE558F1, 0),
+                new Palette(0xFFAF10FA, 0xFFF6DDF1, 0xFFEACAF2, 0xFFFF52DC, 0xFF8F33FF),
+        };
+        final int title, bubble, background, number, numberEnd;
+
+        private Palette(int title, int bubble, int background, int number, int numberEnd) {
+            this.title = title;
+            this.bubble = bubble;
+            this.background = background;
+            this.number = number;
+            this.numberEnd = numberEnd;
+        }
+
+        static Palette of(long days) {
+            if (days >= 300) return LEVELS[5];
+            return LEVELS[TikTokArt.level(days) - 1];
+        }
+    }
 
     private void tikTok(Canvas c, TikTokArt art) {
         int level = TikTokArt.level(days);
-        Bitmap bubble = art.bubble(level);
-        // TikTok fills the poster with the level's colour, the same light colour as the bubble.
-        int sky = bubble.getPixel(Math.round(bubble.getWidth() * 0.45f), Math.round(bubble.getHeight() * 0.6f)) | 0xFF000000;
-        c.drawColor(sky);
+        Palette pal = Palette.of(days);
+        c.drawColor(pal.background);
         Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
 
+        // Title and nickname, top left, in TikTok's serif.
+        float left = 68, box = 840;
+        TextPaint title = serif(70, pal.title);
+        float y = 283;
+        for (String line : wrap(T.storyTitle(days), title, box)) {
+            c.drawText(line, left, y, title);
+            y += 70;
+        }
+        String nick = friend == null ? "" : friend.trim();
+        if (nick.startsWith("@")) nick = nick.substring(1);
+        if (!nick.isEmpty()) {
+            TextPaint n = serif(85, Color.BLACK);
+            c.drawText(TextUtils.ellipsize("@" + nick, n, box, TextUtils.TruncateAt.END).toString(), left, y - 70 + 104, n);
+        }
+
+        // The flame with both avatars: TikTok's 526×270 animation, as its sticker shows it.
+        character(c, art, level, 68, 535, 944f / 390f);
+
+        Bitmap bubble = art.bubble(level);
         float bx = Math.round(28 * DP), bw = W - Math.round(37 * DP) - bx;
         float bh = bw * bubble.getHeight() / bubble.getWidth();
         float by = H - Math.round(H * 0.07f) - bh;
         c.drawBitmap(bubble, null, new RectF(bx, by, bx + bw, by + bh), filter);
 
-        // The flame stands above the bubble, which points up at it with its tail.
-        float scale = 2.25f;
-        character(c, art, level, W / 2f, by - 200 * scale - 10, scale);
-
-        // In the bubble's body: the number, "Streak days", the names and the counts.
-        float cx = bx + bw * 0.465f, bodyTop = by + bh * 0.22f, bodyBottom = by + bh * 0.95f;
-        boolean stats = messages >= 0 || friendDays >= 0;
-        String a = me == null ? "" : me.trim(), b = friend == null ? "" : friend.trim();
-        boolean names = !a.isEmpty() || !b.isEmpty();
-        Typeface display = art.display(), text = art.text();
-
+        // The number in TikTok Display, outlined in black and tilted 5° clockwise; over its top
+        // left corner "Ongoing chat days" on black, tilted 3°. Measured on a 30-day story; other
+        // numbers keep the centre, and the label follows the number's corner.
         String number = Long.toString(Math.max(0, days));
-        float size = stats ? 180 : 220;
-        TextPaint big = text(display, size, INK);
-        float maxW = bw * 0.62f;
-        if (big.measureText(number) > maxW) big.setTextSize(size * maxW / big.measureText(number));
-        Rect bounds = new Rect();
-        big.getTextBounds(number, 0, number.length(), bounds);
-        float block = bounds.height() + 80 + (names ? 64 : 0) + (stats ? 140 : 0);
-        float y = bodyTop + (bodyBottom - bodyTop - block) / 2f + bounds.height();
-        c.drawText(number, cx, y, big);
-        y += 80;
-        c.drawText(T.streakDays(days), cx, y, text(text, 58, (INK & 0xFFFFFF) | 0xCC000000));
-        if (names) {
-            TextPaint n = text(text, 44, (INK & 0xFFFFFF) | 0x99000000);
-            String line = a.isEmpty() || b.isEmpty()
-                    ? TextUtils.ellipsize(a.isEmpty() ? b : a, n, bw * 0.7f, TextUtils.TruncateAt.END).toString()
-                    : TextUtils.ellipsize(a, n, bw * 0.33f, TextUtils.TruncateAt.END) + " & "
-                    + TextUtils.ellipsize(b, n, bw * 0.33f, TextUtils.TruncateAt.END);
-            y += 64;
-            c.drawText(line, cx, y, n);
+        TextPaint fill = text(art.display(), 404, pal.number);
+        fill.setTextAlign(Paint.Align.LEFT);
+        float maxW = 600, w = fill.measureText(number);
+        if (w > maxW) fill.setTextSize(404 * maxW / w);
+        Rect g = new Rect(), ref = new Rect();
+        fill.getTextBounds(number, 0, number.length(), g);
+        TextPaint thirty = new TextPaint(fill);
+        thirty.setTextSize(404);
+        thirty.getTextBounds("30", 0, 2, ref);
+        float cx = 540, cy = 1397.5f;
+        float gx = cx - g.exactCenterX(), gy = cy - g.exactCenterY();
+        int save = c.save();
+        c.rotate(5, cx, cy);
+        TextPaint outline = new TextPaint(fill);
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(24 * fill.getTextSize() / 404);
+        outline.setStrokeJoin(Paint.Join.ROUND);
+        outline.setColor(Color.BLACK);
+        c.drawText(number, gx, gy, outline);
+        if (pal.numberEnd != 0) {
+            float l = gx + g.left;
+            fill.setShader(new LinearGradient(l, 0, l + g.width(), 0, pal.number, pal.numberEnd, Shader.TileMode.CLAMP));
         }
-        if (stats) inkStats(c, cx, y + 30, bw * 0.54f, display, text);
+        c.drawText(number, gx, gy, fill);
+        c.restoreToCount(save);
+
+        float lx = 250 + (cx - g.width() / 2f) - (cx - ref.width() / 2f);
+        float ly = 1167 + (cy - g.height() / 2f) - (cy - ref.height() / 2f);
+        save = c.save();
+        c.rotate(3, lx, ly);
+        label(c, art.text(), lx, ly);
+        c.restoreToCount(save);
     }
 
-    /** Messages and days as friends inside the bubble, in TikTok's fonts and ink. */
-    private void inkStats(Canvas c, float cx, float top, float width, Typeface valueFace, Typeface labelFace) {
-        String[][] items = new String[2][];
-        int n = 0;
-        if (messages >= 0) items[n++] = new String[]{T.number(messages), T.messagesLabel(messages)};
-        if (friendDays >= 0) items[n++] = new String[]{T.number(friendDays), T.friendDaysLabel(friendDays)};
-        float column = width / n;
-        TextPaint value = text(valueFace, 56, INK);
-        TextPaint label = text(labelFace, 30, (INK & 0xFFFFFF) | 0x99000000);
-        for (int i = 0; i < n; i++) {
-            float x = cx - width / 2 + column * (i + 0.5f);
-            float k = Math.min(1f, (column - 24) / value.measureText(items[i][0]));
-            value.setTextSize(56 * k);
-            c.drawText(items[i][0], x, top + 56, value);
-            c.drawText(TextUtils.ellipsize(items[i][1], label, column - 16, TextUtils.TruncateAt.END).toString(), x, top + 94, label);
-            value.setTextSize(56);
-        }
-        if (n == 2) {
-            Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-            line.setColor((INK & 0xFFFFFF) | 0x33000000);
-            c.drawRect(cx - 1.5f, top + 10, cx + 1.5f, top + 100, line);
+    /** TikTok's label: each line on its own black box, in cream. */
+    private static void label(Canvas c, Typeface face, float x, float top) {
+        TextPaint t = text(face, 42, 0xFFF6EED3);
+        t.setTextAlign(Paint.Align.LEFT);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        black.setColor(Color.BLACK);
+        String[] lines = T.ongoingLines();
+        float y = top;
+        for (String line : lines) {
+            float w = t.measureText(line);
+            c.drawRect(x, y, x + w + 25, y + 58, black);
+            c.drawText(line, x + 12, y + 42, t);
+            y += 53;
         }
     }
 
-    /** TikTok's flame holding both avatars; returns where its shadow ends, in card pixels. */
-    private float character(Canvas c, TikTokArt art, int level, float cx, float top, float scale) {
+    private static TextPaint serif(float size, int colour) {
+        Typeface face = Build.VERSION.SDK_INT >= 28
+                ? Typeface.create(Typeface.SERIF, 600, false)
+                : Typeface.create(Typeface.SERIF, Typeface.BOLD);
+        TextPaint t = text(face, size, colour);
+        t.setTextAlign(Paint.Align.LEFT);
+        // Sized so that the title has TikTok's width whatever weights the phone's serif has.
+        float reference = t.measureText("We've upgraded our");
+        if (reference > 0) t.setTextSize(size * (699f * size / 70f) / reference);
+        return t;
+    }
+
+    /** Greedy word wrap to the given width. */
+    private static java.util.List<String> wrap(String text, TextPaint p, float width) {
+        java.util.List<String> lines = new java.util.ArrayList<String>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (p.measureText(candidate) <= width || line.length() == 0) {
+                line.setLength(0);
+                line.append(candidate);
+            } else {
+                lines.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        if (line.length() > 0) lines.add(line.toString());
+        return lines;
+    }
+
+    /** TikTok's flame holding both avatars, its animation's top left corner at (x, top). */
+    private float character(Canvas c, TikTokArt art, int level, float x, float top, float scale) {
         Map<String, Bitmap> images = new HashMap<String, Bitmap>();
         images.put("storystreak_fire.png", art.flame(level));
         images.put("storystreak_shadow.png", art.shadow(level));
@@ -341,7 +412,7 @@ final class StreakCard {
         try {
             Lottie l = art.animation();
             c.save();
-            c.translate(cx - l.width * scale / 2f, top);
+            c.translate(x, top);
             c.scale(scale, scale);
             l.draw(c, FRAME, images);
             c.restore();
@@ -349,7 +420,7 @@ final class StreakCard {
         } catch (Exception e) {
             // An animation this code cannot read: TikTok's flame alone, on its shadow.
             Bitmap flame = art.flame(level), shadow = art.shadow(level);
-            float fh = 300, fw = fh * flame.getWidth() / flame.getHeight();
+            float fh = 300, fw = fh * flame.getWidth() / flame.getHeight(), cx = x + 195 * scale;
             Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
             c.drawBitmap(shadow, null, new RectF(cx - 150, top + fh + 10, cx + 150, top + fh + 58), filter);
             c.drawBitmap(flame, null, new RectF(cx - fw / 2, top + 40, cx + fw / 2, top + 40 + fh), filter);
