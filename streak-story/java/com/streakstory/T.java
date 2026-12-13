@@ -62,19 +62,17 @@ final class T {
     static final String DUMP_PROGRESS = RU ? "Оформление серии" : "Streak artwork";
     static final String DUMP_DONE = RU ? "Оформление серии собрано" : "Streak artwork collected";
 
-    static String dumpReport(int files, int texts, int pictures, String zip, int pages, String sheets) {
+    static String dumpReport(int files, int texts, int pictures, String zip) {
         if (RU) {
             return "Файлов: " + files + ", картинок: " + pictures + ", текстов про серию: " + texts + ".\n\n"
-                    + "Архив: " + zip + "\n"
-                    + (pages > 0 ? "Листы с картинками в галерее: Pictures/Streaks/" + sheets + "-1…" + pages + ".png\n" : "")
-                    + "\nПришли архив или листы в чат с Claude — по ним он повторит шаблон TikTok. "
-                    + "Ничего никуда не отправлено: файлы лежат только у тебя.";
+                    + "Всё в одном архиве: " + zip + "\n"
+                    + "Внутри сверху — листы _sheet-1.png… со всеми картинками.\n\n"
+                    + "Пришли архив в чат с Claude. Ничего никуда не отправлено: файл лежит только у тебя.";
         }
         return "Files: " + files + ", pictures: " + pictures + ", streak texts: " + texts + ".\n\n"
-                + "Archive: " + zip + "\n"
-                + (pages > 0 ? "Contact sheets in the gallery: Pictures/Streaks/" + sheets + "-1…" + pages + ".png\n" : "")
-                + "\nSend the archive or the sheets to Claude to rebuild TikTok's template from them. "
-                + "Nothing was uploaded: the files are only on your phone.";
+                + "Everything is in one archive: " + zip + "\n"
+                + "At the top inside: contact sheets _sheet-1.png… with every picture.\n\n"
+                + "Send the archive to Claude. Nothing was uploaded: the file is only on your phone.";
     }
 
     static final String DISABLED = RU ? "Плагин выключен" : "The plugin is off";

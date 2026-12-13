@@ -34,11 +34,6 @@ final class Media {
         return save(c, card, name, Bitmap.CompressFormat.JPEG, "image/jpeg");
     }
 
-    /** The same, losslessly, for pictures with fine detail such as the dump's contact sheets. */
-    static Uri savePng(Context c, Bitmap picture, String name) throws IOException {
-        return save(c, picture, name, Bitmap.CompressFormat.PNG, "image/png");
-    }
-
     private static Uri save(Context c, Bitmap card, String name, Bitmap.CompressFormat format, String mime) throws IOException {
         int quality = format == Bitmap.CompressFormat.PNG ? 100 : 95;
         ContentResolver cr = c.getContentResolver();
@@ -79,7 +74,11 @@ final class Media {
         return uri != null ? uri : Uri.fromFile(file);
     }
 
-    /** A file in Downloads, open for writing; call {@link Download#finish} once it is written. */
+    /**
+     * A file in Downloads, open for writing; call {@link Download#finish} once it is written.
+     * Since Android 10 no app may write to the root of the phone's storage without "all files
+     * access", which TikTok does not have; Downloads is the top-level folder it may use.
+     */
     static final class Download {
         final OutputStream out;
         final String where;
@@ -112,15 +111,24 @@ final class Media {
             if (out == null) throw new IOException("no stream for " + uri);
             return new Download(out, Environment.DIRECTORY_DOWNLOADS + "/" + name, uri);
         }
-        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        try {
-            if (!dir.isDirectory()) dir.mkdirs();
-            File f = new File(dir, name);
-            return new Download(new FileOutputStream(f), f.getAbsolutePath(), null);
-        } catch (IOException e) {
-            File f = new File(c.getExternalFilesDir(null), name); // no storage permission: TikTok's own folder
-            return new Download(new FileOutputStream(f), f.getAbsolutePath(), null);
+        // Before Android 10 an app with the storage permission may still write to the root.
+        File[] places = {
+                Environment.getExternalStorageDirectory(),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                c.getExternalFilesDir(null), // no storage permission: TikTok's own folder
+        };
+        IOException last = null;
+        for (File dir : places) {
+            if (dir == null) continue;
+            try {
+                if (!dir.isDirectory()) dir.mkdirs();
+                File f = new File(dir, name);
+                return new Download(new FileOutputStream(f), f.getAbsolutePath(), null);
+            } catch (IOException e) {
+                last = e;
+            }
         }
+        throw last != null ? last : new IOException("no place to save " + name);
     }
 
     /**

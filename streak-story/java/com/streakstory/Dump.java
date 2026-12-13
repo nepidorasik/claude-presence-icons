@@ -39,8 +39,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * Collects TikTok's own streak artwork from inside TikTok: resources whose names mention a
  * streak, every text about a streak, matching files in the APK and in the files TikTok
- * downloaded for itself. Everything goes into one zip in Downloads, the pictures also onto
- * contact sheets in the gallery, so they can be looked at and the card rebuilt from them.
+ * downloaded for itself. Everything goes into one zip in Downloads, with contact sheets of all
+ * the pictures inside it, so they can be looked at and the card rebuilt from them.
  *
  * Nothing is sent anywhere: the files stay on the phone until the user shares them.
  */
@@ -106,7 +106,7 @@ final class Dump {
 
     private String collect() throws IOException {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        Media.Download download = Media.download(c, "streak-dump-" + stamp + ".zip", "application/zip");
+        Media.Download download = Media.download(c, "tiktok-streak-" + stamp + ".zip", "application/zip");
         zip = new ZipOutputStream(new BufferedOutputStream(download.out));
         try {
             index.append("TikTok ").append(version()).append(", Android ").append(Build.VERSION.SDK_INT)
@@ -123,6 +123,7 @@ final class Dump {
                 walk(external.getParentFile(), external.getParentFile(), "external/", 0);
             }
             progress(85);
+            sheets();
             put("index.txt", index.toString().getBytes(UTF8));
             put("ids.txt", ids.toString().getBytes(UTF8));
             put("dirs.txt", dirs.toString().getBytes(UTF8));
@@ -131,10 +132,8 @@ final class Dump {
             zip.close();
             download.finish(c);
         }
-        progress(90);
-        int pages = sheets(stamp);
         progress(100);
-        return T.dumpReport(saved, texts.size(), thumbs.size(), download.where, pages, "streak-dump-" + stamp);
+        return T.dumpReport(saved, texts.size(), thumbs.size(), download.where);
     }
 
     private String version() {
@@ -316,9 +315,9 @@ final class Dump {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Contact sheets: every picture found, labelled, 48 to a page, saved to the gallery.
+    // Contact sheets: every picture found, labelled, 48 to a page, at the top of the zip.
 
-    private int sheets(String stamp) {
+    private int sheets() throws IOException {
         final int cols = 6, rows = 8, cell = 180, cellH = 226, head = 90, perPage = cols * rows;
         int pages = (thumbs.size() + perPage - 1) / perPage;
         TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -355,11 +354,7 @@ final class Dump {
                 cv.drawText(TextUtils.ellipsize(text, label, cell - 12, TextUtils.TruncateAt.MIDDLE).toString(), x + 6, y + 184, label);
                 cv.drawText(size, x + 6, y + 206, label);
             }
-            try {
-                Media.savePng(c, sheet, "streak-dump-" + stamp + "-" + (page + 1) + ".png");
-            } catch (IOException e) {
-                host.log("dump sheet: " + e);
-            }
+            put("_sheet-" + (page + 1) + ".png", png(sheet));
         }
         return pages;
     }
@@ -367,7 +362,8 @@ final class Dump {
     // ---------------------------------------------------------------------------------------
 
     private void put(String name, byte[] bytes) throws IOException {
-        if (total + bytes.length > MAX_TOTAL && !name.endsWith(".txt")) return;
+        boolean always = name.endsWith(".txt") || name.startsWith("_sheet-");
+        if (total + bytes.length > MAX_TOTAL && !always) return;
         String unique = name;
         for (int n = 2; !entries.add(unique); n++) unique = name + "~" + n;
         zip.putNextEntry(new ZipEntry(unique));
