@@ -31,11 +31,21 @@ final class Media {
 
     /** Puts the card into the gallery (Pictures/Streaks) and returns its content:// address. */
     static Uri save(Context c, Bitmap card, String name) throws IOException {
+        return save(c, card, name, Bitmap.CompressFormat.JPEG, "image/jpeg");
+    }
+
+    /** The same, losslessly, for pictures with fine detail such as the dump's contact sheets. */
+    static Uri savePng(Context c, Bitmap picture, String name) throws IOException {
+        return save(c, picture, name, Bitmap.CompressFormat.PNG, "image/png");
+    }
+
+    private static Uri save(Context c, Bitmap card, String name, Bitmap.CompressFormat format, String mime) throws IOException {
+        int quality = format == Bitmap.CompressFormat.PNG ? 100 : 95;
         ContentResolver cr = c.getContentResolver();
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + ALBUM);
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
@@ -43,7 +53,7 @@ final class Media {
             OutputStream out = cr.openOutputStream(uri);
             if (out == null) throw new IOException("no stream for " + uri);
             try {
-                card.compress(Bitmap.CompressFormat.JPEG, 95, out);
+                card.compress(format, quality, out);
             } finally {
                 out.close();
             }
@@ -57,16 +67,60 @@ final class Media {
         File file = new File(dir, name);
         OutputStream out = new FileOutputStream(file);
         try {
-            card.compress(Bitmap.CompressFormat.JPEG, 95, out);
+            card.compress(format, quality, out);
         } finally {
             out.close();
         }
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DATA, file.getAbsolutePath());
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-        v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
         Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
         return uri != null ? uri : Uri.fromFile(file);
+    }
+
+    /** A file in Downloads, open for writing; call {@link Download#finish} once it is written. */
+    static final class Download {
+        final OutputStream out;
+        final String where;
+        private final Uri pending;
+
+        private Download(OutputStream out, String where, Uri pending) {
+            this.out = out;
+            this.where = where;
+            this.pending = pending;
+        }
+
+        void finish(Context c) {
+            if (pending == null || Build.VERSION.SDK_INT < 29) return;
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            c.getContentResolver().update(pending, v, null, null);
+        }
+    }
+
+    static Download download(Context c, String name, String mime) throws IOException {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri uri = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) throw new IOException("MediaStore refused " + name);
+            OutputStream out = c.getContentResolver().openOutputStream(uri);
+            if (out == null) throw new IOException("no stream for " + uri);
+            return new Download(out, Environment.DIRECTORY_DOWNLOADS + "/" + name, uri);
+        }
+        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        try {
+            if (!dir.isDirectory()) dir.mkdirs();
+            File f = new File(dir, name);
+            return new Download(new FileOutputStream(f), f.getAbsolutePath(), null);
+        } catch (IOException e) {
+            File f = new File(c.getExternalFilesDir(null), name); // no storage permission: TikTok's own folder
+            return new Download(new FileOutputStream(f), f.getAbsolutePath(), null);
+        }
     }
 
     /**

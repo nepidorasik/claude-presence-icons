@@ -55,6 +55,28 @@ final class T {
     static final String SCREEN_UNMARKED = RU ? "Экран больше не считается чатом." : "That screen is no longer treated as a chat.";
     static final String CHAT_MARK = RU ? " ← чат" : " ← chat";
 
+    static final String DUMP_LINK = RU ? "Достать оформление серии из TikTok" : "Pull TikTok's streak artwork";
+    static final String DUMP_STARTED = RU
+            ? "Ищу оформление серии в файлах TikTok — это займёт до минуты"
+            : "Looking through TikTok's files for streak artwork, up to a minute";
+    static final String DUMP_PROGRESS = RU ? "Оформление серии" : "Streak artwork";
+    static final String DUMP_DONE = RU ? "Оформление серии собрано" : "Streak artwork collected";
+
+    static String dumpReport(int files, int texts, int pictures, String zip, int pages, String sheets) {
+        if (RU) {
+            return "Файлов: " + files + ", картинок: " + pictures + ", текстов про серию: " + texts + ".\n\n"
+                    + "Архив: " + zip + "\n"
+                    + (pages > 0 ? "Листы с картинками в галерее: Pictures/Streaks/" + sheets + "-1…" + pages + ".png\n" : "")
+                    + "\nПришли архив или листы в чат с Claude — по ним он повторит шаблон TikTok. "
+                    + "Ничего никуда не отправлено: файлы лежат только у тебя.";
+        }
+        return "Files: " + files + ", pictures: " + pictures + ", streak texts: " + texts + ".\n\n"
+                + "Archive: " + zip + "\n"
+                + (pages > 0 ? "Contact sheets in the gallery: Pictures/Streaks/" + sheets + "-1…" + pages + ".png\n" : "")
+                + "\nSend the archive or the sheets to Claude to rebuild TikTok's template from them. "
+                + "Nothing was uploaded: the files are only on your phone.";
+    }
+
     static final String DISABLED = RU ? "Плагин выключен" : "The plugin is off";
     static final String FAILED = RU ? "История о серии: ошибка, подробности в журнале мода" : "Streak story failed, see the mod's log";
 

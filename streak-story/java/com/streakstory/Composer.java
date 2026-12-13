@@ -245,6 +245,16 @@ final class Composer {
         });
         col.addView(screens);
 
+        TextView dump = label(T.DUMP_LINK);
+        dump.setTextColor(0xFFFE2C55);
+        dump.setPadding(0, 0, 0, px(10));
+        dump.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Dump.run(a, host);
+            }
+        });
+        col.addView(dump);
+
         ScrollView scroll = new ScrollView(themed);
         scroll.addView(col);
         return scroll;

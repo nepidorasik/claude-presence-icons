@@ -70,6 +70,14 @@ final class Host {
         call("offer", label, action);
     }
 
+    void progress(String what, int percent) {
+        call("progress", what, percent);
+    }
+
+    void progressGone() {
+        call("progressGone");
+    }
+
     Activity screen() {
         Object a = call("screen");
         return a instanceof Activity ? (Activity) a : null;
